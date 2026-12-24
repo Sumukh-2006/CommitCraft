@@ -14,6 +14,10 @@
 
 </div>
 
+## Watch it in under a minute
+
+VIDEO_URL
+
 ## What it does
 
 CommitCraft is a small version control system that works the way Git does inside. It saves snapshots of your files, avoids storing the same content twice and keeps a linked history of commits.
