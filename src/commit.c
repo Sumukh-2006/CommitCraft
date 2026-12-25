@@ -192,7 +192,7 @@ static bool base_name(const char *s, Oid *o) {
         "%s", "refs/%s", "refs/tags/%s", "refs/heads/%s", "refs/remotes/%s", "refs/remotes/%s/HEAD"};
     if (!strcmp(s, "@")) s = "HEAD";
     size_t n = strlen(s);
-    char *at = strstr(s, "@{");
+    const char *at = strstr(s, "@{");
     if (at && s[n - 1] == '}') {
         char *e;
         long k = strtol(at + 2, &e, 10);
