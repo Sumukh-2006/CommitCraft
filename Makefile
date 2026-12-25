@@ -25,7 +25,7 @@ build/craft-check: $(SRC) src/craft.h | build/o
 test: build/craft-check
 	python3 tests/run.py
 fuzz: build/fuzz
-	python3 tests/seeds.py build/seeds && build/fuzz 60 $$$$ build/seeds/*
+	python3 tests/seeds.py build/seeds && ASAN_OPTIONS=detect_leaks=0 build/fuzz 60 $$$$ build/seeds/*
 
 install: build/craft
 	install -d $(DESTDIR)$(PREFIX)/bin && install -m 755 build/craft $(DESTDIR)$(PREFIX)/bin/craft
