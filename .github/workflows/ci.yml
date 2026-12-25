@@ -1,0 +1,33 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y libssl-dev libcurl4-openssl-dev zlib1g-dev pkg-config
+          else brew install openssl@3 curl pkg-config; fi
+      - run: make -j4 CFLAGS="-O2 -g -Werror" && make build/craft-check
+      - name: Compare with Git, crash, attack
+        run: SEED=${{ github.run_number }} make test
+      - name: Fuzz
+        run: make fuzz
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang libssl-dev libcurl4-openssl-dev zlib1g-dev pkg-config
+      - run: make build/libfuzzer && python3 tests/seeds.py build/seeds
+      - run: build/libfuzzer -max_total_time=300 -max_len=20000 -detect_leaks=0 -fork=4 build/seeds
