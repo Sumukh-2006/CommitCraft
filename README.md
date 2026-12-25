@@ -18,7 +18,7 @@ CommitCraft is a version control system that reads and writes real Git repositor
 
 ## Watch it in about a minute
 
-VIDEO_URL
+https://github.com/user-attachments/assets/ac309fe2-ae5b-47ed-880a-26f3828a7f1d
 
 ## See it work
 
