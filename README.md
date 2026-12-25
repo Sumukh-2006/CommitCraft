@@ -2,74 +2,119 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-  <img src="docs/assets/banner-light.svg" width="100%" alt="CommitCraft: Git’s core ideas, rebuilt in C.">
+  <img src="docs/assets/banner-light.svg" width="100%" alt="CommitCraft: a working Git, written in C.">
 </picture>
 
 <br><br>
 
+[![CI](https://github.com/Sumukh-2006/CommitCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/Sumukh-2006/CommitCraft/actions/workflows/ci.yml)
 <img src="https://img.shields.io/badge/C-A8B9CC?style=flat-square&logo=c&logoColor=white" alt="C">
-<img src="https://img.shields.io/badge/OpenSSL-721412?style=flat-square&logo=openssl&logoColor=white" alt="OpenSSL">
-<img src="https://img.shields.io/badge/SHA--256-3b82f6?style=flat-square" alt="SHA-256">
-<img src="https://img.shields.io/badge/Make-444c56?style=flat-square&logo=gnu&logoColor=white" alt="Make">
+<img src="https://img.shields.io/badge/Linux%20and%20macOS-444c56?style=flat-square" alt="Linux and macOS">
+<img src="https://img.shields.io/badge/Git%20compatible-3b82f6?style=flat-square&logo=git&logoColor=white" alt="Git compatible">
 
 </div>
 
-## Watch it in under a minute
+CommitCraft is a version control system that reads and writes real Git repositories. Clone from GitHub with `craft`, commit, merge and push, and Git can pick up where you left off. It is about 6,700 lines of C and uses only OpenSSL, zlib and libcurl.
 
-https://github.com/user-attachments/assets/d066fbe8-0591-407c-bb4a-ba48e73fd999
+## Watch it in about a minute
 
-## What it does
+https://github.com/user-attachments/assets/ac309fe2-ae5b-47ed-880a-26f3828a7f1d
 
-CommitCraft is a small version control system that works the way Git does inside. It saves snapshots of your files, avoids storing the same content twice and keeps a linked history of commits.
+## See it work
+
+This is a real session on this repository. Git reads the result without knowing craft was involved.
+
+<img src="docs/assets/terminal.svg" width="100%" alt="Terminal: craft clones from GitHub, makes two branches, merges them, draws the history, and git shows the same commits">
+
+## What it can do
 
 <table>
   <tr>
-    <td width="33%" valign="top"><h3>Names files by content</h3>Each object is stored under its SHA-256 hash, so copies are free and damage is detectable.</td>
-    <td width="33%" valign="top"><h3>Snapshots folders</h3>Nested folders become tree objects, like in Git.</td>
-    <td width="33%" valign="top"><h3>Survives crashes</h3>Files are written to a temporary name first, then swapped in.</td>
+    <td width="33%" valign="top"><h3>Talks to GitHub</h3>Clone, fetch, pull and push over HTTPS, using Git's own protocol.</td>
+    <td width="33%" valign="top"><h3>Merges branches</h3>Three-way merges with the same conflicts as Git, even when branches have merged each other before.</td>
+    <td width="33%" valign="top"><h3>Packs tightly</h3>Stores similar files as differences. Redis' 110,000 objects fit in 105 MB.</td>
+  </tr>
+  <tr>
+    <td valign="top"><h3>Survives crashes</h3>Stopped at any write step, the repository is still whole.</td>
+    <td valign="top"><h3>Protects your work</h3>Switching and merging refuse to overwrite changes you have not committed.</td>
+    <td valign="top"><h3>Distrusts input</h3>A hostile repository cannot plant a hook or write outside its folder.</td>
   </tr>
 </table>
 
 ## Try it
 
-You need a C compiler and the OpenSSL headers. On Ubuntu:
+You need a C compiler, OpenSSL, zlib and libcurl.
 
 ```bash
-sudo apt install -y build-essential libssl-dev
-git clone https://github.com/Sumukh-2006/CommitCraft.git
-cd CommitCraft && make
+sudo apt install -y build-essential pkg-config libssl-dev zlib1g-dev libcurl4-openssl-dev   # Ubuntu
+brew install openssl@3 curl pkg-config                                                      # macOS
 
-export PES_AUTHOR="Your Name <you@example.com>"
-./pes init
-./pes add hello.txt
-./pes commit -m "First snapshot"
-./pes log
+git clone https://github.com/Sumukh-2006/CommitCraft.git
+cd CommitCraft && make && sudo make install
+
+craft clone https://github.com/jqlang/jq
+cd jq && craft log --graph --oneline
 ```
 
-| Command | What it does |
+| | Commands |
 |---|---|
-| `pes init` | Start a repository |
-| `pes add <file>` | Stage a file |
-| `pes status` | Show what's staged or changed |
-| `pes commit -m "..."` | Save a snapshot |
-| `pes log` | Show the history |
+| **Start** | `init` `clone` |
+| **Change** | `add` `rm` `restore` `commit` `reset` |
+| **Look** | `status` `diff` `log` `show` `reflog` |
+| **Branch** | `branch` `switch` `merge` `cherry-pick` `tag` |
+| **Share** | `remote` `fetch` `pull` `push` |
+| **Look after** | `gc` `fsck` |
+| **Inside** | `cat-file` `ls-tree` `hash-object` `rev-parse` `merge-base` |
 
-To run the checks, use `make all && ./test_objects && ./test_tree && bash test_sequence.sh`.
+To push, put a GitHub access token in `CRAFT_TOKEN`. craft reads your name and email from Git's settings.
 
 ## How it works
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
-  <img src="docs/assets/flow-light.svg" width="100%" alt="Files to staging area to object store to history">
+  <img src="docs/assets/flow-light.svg" width="100%" alt="Your files go to the index, then the object store, then packs, then a server">
 </picture>
+
+[**The design document**](docs/DESIGN.md) explains each part and the problems it had to solve.
 
 | File | Job |
 |---|---|
-| [`object.c`](object.c) | Stores and verifies content |
-| [`tree.c`](tree.c) | Turns folders into tree objects |
-| [`index.c`](index.c) | Manages the staging area |
-| [`commit.c`](commit.c) | Creates commits and walks history |
+| [`object.c`](src/object.c) | Names content by its hash, and stores and checks it |
+| [`pack.c`](src/pack.c) [`delta.c`](src/delta.c) | Packs many objects into one file, using several threads |
+| [`index.c`](src/index.c) [`worktree.c`](src/worktree.c) | Staging, status, `.gitignore` and switching |
+| [`diff.c`](src/diff.c) [`merge.c`](src/merge.c) | Shortest diffs and three-way merges |
+| [`commit.c`](src/commit.c) [`refs.c`](src/refs.c) | History, common ancestors, and moving branches safely |
+| [`remote.c`](src/remote.c) | Git's protocol over HTTP |
+
+## Checked against Git
+
+Git is the judge: both programs do the same work, then the tests compare what they stored.
+
+| Check | Result |
+|---|---|
+| 37,440 random edits and commands in both | Same commit ids, index and status after every one |
+| 8,800 random files merged in both | Same bytes, conflict markers included |
+| Stopped at each of 109 write steps | Repository whole every time |
+| 21 hostile repositories, 14 kinds of broken server | All refused |
+| 5.4 million damaged inputs from a fuzzer | No crashes, no invalid memory access |
+
+The random tests take a seed, and the counts above are from 40 seeds. Run them with `make test` and `make fuzz`. CI runs them on Linux and macOS.
+
+## Speed
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/speed-dark.svg">
+  <img src="docs/assets/speed-light.svg" width="100%" alt="On the Redis repository: clone takes craft 2.7 s and Git 4.9 s, status 14 and 15 ms, log 120 and 74 ms, repacking 7.7 and 6.2 s">
+</picture>
+
+Measured on the Redis repository with native Git 2.50 on an Apple M5, using [`tests/bench.py`](tests/bench.py). craft's pack is 18% larger than Git's (105 MB against 89 MB). One reason clone is faster is that craft does less: Git also checks each object for SHA-1 collision attacks.
+
+## What it doesn't do
+
+- SSH addresses, shallow clones, submodule contents, LFS and line-ending conversion
+- Follow renamed files in diffs and merges
+- SHA-256 repositories. craft refuses these and other formats it does not know, instead of guessing
 
 ## Who built it
 
-[**Sumukh Shandilya**](https://github.com/Sumukh-2006). The command line, headers and tests came from a university starter kit. I wrote the object store, trees, staging area and commit creation. The original assignment is in the [course brief](docs/COURSE_BRIEF.md).
+[**Sumukh Shandilya**](https://github.com/Sumukh-2006). It grew out of a [university assignment](docs/COURSE_BRIEF.md) on file systems at PES University.
