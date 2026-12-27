@@ -91,6 +91,38 @@ def test_protects_work(d, rng):
     craft(d, "branch", "-D", "x")
 
 
+def test_merge_needs_name(d, rng):
+    "with no name set, merge and cherry-pick refuse before touching any file"
+    repo(d)
+    craft(d, "switch", "-c", "x")
+    write(d, "theirs", "x\n")
+    craft(d, "add", "-A")
+    craft(d, "commit", "-m", "x")
+    craft(d, "switch", "main")
+    who = {f"GIT_{a}_{b}": "" for a in ("AUTHOR", "COMMITTER") for b in ("NAME", "EMAIL")}
+    refs = git(d, "for-each-ref").out
+
+    def refused(*cmd):
+        r = craft(d, *cmd, ok=False, env=who)
+        yes(r.returncode and "who are you" in r.err, r.err)
+        eq("", git(d, "status", "--porcelain").out, cmd)
+        eq(refs, git(d, "for-each-ref").out, cmd)
+        yes(not os.path.exists(d + "/theirs"), "no file was written")
+        yes(not os.path.exists(d + "/.git/index.lock"), "no lock was left")
+
+    refused("merge", "--no-ff", "x")
+    write(d, "ours", "main\n")
+    craft(d, "add", "-A")
+    craft(d, "commit", "-m", "main")
+    refs = git(d, "for-each-ref").out
+    refused("merge", "x")
+    refused("cherry-pick", "x")
+    craft(d, "merge", "x")
+    eq("", git(d, "status", "--porcelain").out)
+    yes("Already up to date" in craft(d, "merge", "x", env=who).out, "nothing to merge needs no name")
+    yes("already here" in craft(d, "cherry-pick", "x", env=who).out, "nothing to pick needs no name")
+
+
 def test_abort_keeps_edits(d, rng):
     "dropping a merge keeps edits that were there before it"
     repo(d)

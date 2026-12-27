@@ -756,6 +756,8 @@ static int merge(const char *name, const char *msg, bool no_ff) {
                                      : !b || !strcmp(b, "main") || !strcmp(b, "master")
                                          ? xfmt("Merge branch '%s'\n", name)
                                          : xfmt("Merge branch '%s' into %s\n", name, b);
+    free(ident("AUTHOR", 0, NULL)); // no name set: stop before any file changes
+    free(ident("COMMITTER", 0, NULL));
     if (!apply(&mine, &tree, &cf, ".git/MERGE_HEAD", &o, text)) return 1;
     Oid up[2] = {h, o};
     commit_make(&tree, up, 2, NULL, text, &id);
@@ -838,6 +840,7 @@ static int cmd_pick(void) {
         odb_write(T_TREE, "", 0, &base);
     char *who = xfmt("%.7s (%.*s)", hex(&o), (int)strcspn(c.msg, "\n"), c.msg);
     merge_trees(&base, &mine, &c.tree, "HEAD", who, 0, &tree, &cf);
+    if (!oid_eq(&tree, &mine)) free(ident("COMMITTER", 0, NULL)); // as in merge
     if (!apply(&mine, &tree, &cf, ".git/CHERRY_PICK_HEAD", &o, c.msg)) return 1;
     if (oid_eq(&tree, &mine)) {
         puts("That change is already here.");
