@@ -49,6 +49,36 @@ def test_clone(d, rng):
     write(d, "empty/a", "a")
 
 
+def test_no_name(d, rng):
+    "with no name set, clone, switch and a simple pull work, but nothing can be committed"
+    w, bare = origin(d, rng)
+    s = serve(d + "/srv")
+    who = {f"GIT_{a}_{b}": "" for a in ("AUTHOR", "COMMITTER") for b in ("NAME", "EMAIL")}
+    craft(d, "clone", s.url + "/r.git", "c", env=who)
+    c = d + "/c"
+    eq(git(bare, "rev-parse", "main").out, git(c, "rev-parse", "HEAD").out)
+    eq("", git(c, "status", "--porcelain").out)
+    yes("unknown <unknown@localhost>" in read(c, ".git/logs/HEAD").decode(), "the reflog has a placeholder")
+    craft(c, "switch", "-c", "side", env=who)
+    craft(c, "switch", "main", env=who)
+    write(w, "more.txt", "more\n")
+    git(w, "add", "-A")
+    git(w, "commit", "-qm", "more")
+    git(w, "push", "-q", "origin", "main")
+    craft(c, "pull", env=who)
+    eq(git(bare, "rev-parse", "main").out, git(c, "rev-parse", "HEAD").out)
+    git(c, "reflog", "show", "HEAD")
+    git(c, "fsck", "--strict")
+    refs = git(c, "for-each-ref").out
+    write(c, "mine.txt", "mine\n")
+    craft(c, "add", "-A", env=who)
+    for cmd in (("commit", "-m", "x"), ("tag", "-m", "x", "v9")):
+        r = craft(c, *cmd, ok=False, env=who)
+        yes(r.returncode and "who are you" in r.err, r.err)
+    eq(refs, git(c, "for-each-ref").out)
+    eq("A  mine.txt\n", git(c, "status", "--porcelain").out)
+
+
 def test_round_trip(d, rng):
     "push from craft, change it with Git, pull it back, and refuse to overwrite others' work"
     w, bare = origin(d, rng)

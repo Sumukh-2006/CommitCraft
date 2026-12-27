@@ -101,7 +101,7 @@ char *ref_target(const char *name) {
 }
 
 static void log_line(const char *name, const Oid *old, const Oid *new, const char *msg) {
-    char *who = ident("COMMITTER", 0, NULL), *p = xfmt(".git/logs/%s", name), *l;
+    char *who = ident_log(), *p = xfmt(".git/logs/%s", name), *l;
     int n = asprintf(&l, "%s %s %s\t%.*s\n", hex(old), hex(new), who, (int)strcspn(msg, "\n"), msg);
     make_parents(p);
     int fd = open(p, O_CREAT | O_APPEND | O_WRONLY | O_CLOEXEC, 0666);

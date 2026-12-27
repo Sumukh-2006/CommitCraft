@@ -55,7 +55,7 @@ static char *tidy_name(const char *s) { // Git drops these too, so that an ident
     return b.p;
 }
 
-char *ident(const char *who, int64_t when, const char *tz) {
+static char *identity(const char *who, int64_t when, const char *tz, bool required) {
     char key[40], zone[8];
     const char *v;
     snprintf(key, sizeof key, "GIT_%s_NAME", who);
@@ -64,10 +64,12 @@ char *ident(const char *who, int64_t when, const char *tz) {
     snprintf(key, sizeof key, "GIT_%s_EMAIL", who);
     v = getenv(key);
     char *m = v && *v ? xstrdup(v) : config_get("user.email");
-    if (!n || !m)
+    if (required && (!n || !m))
         die("who are you? Set your name and email:\n  git config --global user.name \"Your Name\"\n  git "
             "config --global user.email you@example.com\nor set GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, "
             "GIT_COMMITTER_NAME and GIT_COMMITTER_EMAIL.");
+    if (!n) n = xstrdup("unknown");
+    if (!m) m = xstrdup("unknown@localhost");
     snprintf(key, sizeof key, "GIT_%s_DATE", who);
     v = getenv(key);
     if (v && !tz) {
@@ -93,6 +95,10 @@ char *ident(const char *who, int64_t when, const char *tz) {
     free(b);
     return r;
 }
+
+char *ident(const char *who, int64_t when, const char *tz) { return identity(who, when, tz, true); }
+
+char *ident_log(void) { return identity("COMMITTER", 0, NULL, false); }
 
 char *message_clean(const char *m) { // no trailing spaces, no blank runs, one newline at the end
     Buf b = {0};
