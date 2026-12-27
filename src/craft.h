@@ -227,6 +227,7 @@ bool commit_parse(Buf *raw, Commit *c); // takes ownership of raw
 void commit_read(const Oid *o, Commit *c);
 void commit_free(Commit *c);
 char *ident(const char *who, int64_t when, const char *tz); // who: AUTHOR or COMMITTER
+char *ident_log(void); // for the reflog, which works even before a name is set
 void commit_make(const Oid *tree, const Oid *parents, int np, const char *author, const char *msg, Oid *out);
 char *message_clean(const char *m);
 bool rev_parse(const char *s, Oid *o);
