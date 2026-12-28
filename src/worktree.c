@@ -324,6 +324,7 @@ void write_entry(const char *path, uint32_t mode, const Oid *o, Stat *cached) {
         int fd =
             open(tmp, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, mode == 0100755 ? 0777 : 0666);
         if (fd < 0) die("cannot create %s: %s", tmp, strerror(errno));
+        doom(tmp);
         write_all(fd, b.p, b.len);
         close(fd);
         rename_file(tmp, path);

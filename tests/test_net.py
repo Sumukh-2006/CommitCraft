@@ -1,6 +1,6 @@
 """clone, fetch, pull and push against Git's own server, and against servers that misbehave."""
 
-import os, shutil
+import os, shutil, signal, time
 from lib import *
 from server import serve
 
@@ -150,8 +150,69 @@ def test_token(d, rng):
         ),
     )
     craft(d, "clone", hop.url + "/r.git", "c2", env={"CRAFT_TOKEN": "s3cret"})
-    first = [h for m, p, h in other.seen if m == "GET"][0]
-    yes("Authorization" not in first, "the token went to the host it was redirected to")
+    yes(len(other.seen) > 1, "the redirect was not followed")
+    yes(not any("Authorization" in h for _, _, h in other.seen), "the token went to the redirected host")
+    eq(hop.url + "/r.git\n", git(d + "/c2", "config", "remote.origin.url").out, "the address that was asked for")
+    craft(d + "/c2", "fetch", env={"CRAFT_TOKEN": "s3cret"})
+    yes(not any("Authorization" in h for _, _, h in other.seen), "a later fetch sent the token there")
+
+
+def test_token_moved(d, rng):
+    "a repository that moved on the same host still gets the token"
+    w, bare = origin(d, rng, 12)
+    s = serve(
+        d + "/srv",
+        token="s3cret",
+        hook=lambda h, p, q, b: (
+            (302, b"", "text/plain", {"Location": h.path.replace("/old.git", "/r.git")})
+            if p.startswith("/old.git")
+            else None
+        ),
+    )
+    craft(d, "clone", s.url + "/old.git", "c", env={"CRAFT_TOKEN": "s3cret"})
+    git(d + "/c", "fsck", "--strict")
+
+
+def test_token_lookalike(d, rng):
+    "a host whose name only starts like this machine's never gets the token over plain HTTP"
+    proxy = serve(d, hook=lambda *a: (500, b"no", {}))
+    for host in ("localhost.example.invalid", "127.0.0.1.example.invalid", "localhostx.invalid"):
+        craft(
+            d,
+            "clone",
+            f"http://{host}/r.git",
+            ok=False,
+            env={"CRAFT_TOKEN": "s3cret", "http_proxy": proxy.url, "no_proxy": ""},
+        )
+    eq(3, len(proxy.seen), "requests that reached the proxy")
+    yes(not any("Authorization" in h for _, _, h in proxy.seen), "the token was sent in the clear")
+
+
+def test_clone_again(d, rng):
+    "a clone that fails or is stopped removes what it made, and nothing else, so it can be run again"
+    w, bare = origin(d, rng, 12)
+    good = serve(d + "/srv")
+    bad = serve(d + "/srv", tamper=lambda p, x: x[:200] if b"packfile" in x[:40] else x)
+    craft(d, "clone", bad.url + "/r.git", "c", ok=False)
+    yes(not os.path.lexists(d + "/c"), "a failed clone left its folder")
+    craft(d, "clone", good.url + "/r.git", "c")
+    os.mkdir(d + "/mine")
+    craft(d, "clone", bad.url + "/r.git", "mine", ok=False)
+    eq([], os.listdir(d + "/mine"), "a folder that was already there stays, empty")
+    write(d, "full/x", "keep")
+    craft(d, "clone", bad.url + "/r.git", "full", ok=False)
+    eq(["x"], os.listdir(d + "/full"))
+    slow = serve(d + "/srv", hook=lambda h, p, q, b: time.sleep(5) if b"command=fetch" in b else None)
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        slow.seen.clear()
+        p = subprocess.Popen([CRAFT, "clone", slow.url + "/r.git", "s"], cwd=d, env=ENV, stdout=subprocess.DEVNULL)
+        end = time.time() + 20
+        while len(slow.seen) < 3 and time.time() < end:
+            time.sleep(0.02)
+        yes(os.path.isdir(d + "/s/.git"), "the clone had begun")
+        p.send_signal(sig)
+        eq(-sig, p.wait(20), "stopped by the signal")
+        yes(not os.path.lexists(d + "/s"), f"signal {sig} left the folder")
 
 
 def test_bad_servers(d, rng):
@@ -168,7 +229,7 @@ def test_bad_servers(d, rng):
             r.returncode == 1 and r.err.startswith("craft: "),
             f"bad server {n} was accepted: {r.returncode} {r.out}{r.err}",
         )
-        yes(not os.path.exists(f"{d}/c{n}/big.txt"), "files from a bad server were checked out")
+        yes(not os.path.lexists(f"{d}/c{n}"), "a refused clone left something behind")
         s.shutdown()
 
     post = lambda f: (

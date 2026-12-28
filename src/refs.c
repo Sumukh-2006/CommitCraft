@@ -171,6 +171,17 @@ void ref_symbolic(const char *name, const char *target, const char *msg) {
     if (msg && !is_zero(&b)) log_line(name, &a, &b, msg);
 }
 
+void ref_detach(const Oid *to, const char *msg) {
+    Lock l;
+    Oid was = {0};
+    char line[42];
+    ref_read("HEAD", &was);
+    lock_take(&l, ".git/HEAD");
+    snprintf(line, sizeof line, "%s\n", hex(to));
+    lock_commit(&l, line, 41);
+    log_line("HEAD", &was, to, msg);
+}
+
 void ref_delete(const char *name) {
     Lock l;
     char n[300], *p = xfmt(".git/%s", name);
@@ -296,7 +307,20 @@ static void logs(const char *dir, void (*fn)(const Oid *, void *), void *ctx) {
 void reflog_oids(void (*fn)(const Oid *, void *), void *ctx) { logs(".git/logs", fn, ctx); }
 
 // ---- config
-static char *config_in(const char *file, const char *want) {
+static char *config_in(const char *file, const char *want, int depth);
+
+static char *config_included(const char *file, const char *path, const char *want, int depth) {
+    const char *h = getenv("HOME"), *dir = strrchr(file, '/');
+    if (depth >= 10) die("%s: [include] goes too deep, or round in circles", file);
+    char *f = !strncmp(path, "~/", 2) && h ? xfmt("%s%s", h, path + 1)
+              : *path == '/' || !dir       ? xstrdup(path)
+                                           : xfmt("%.*s/%s", (int)(dir - file), file, path);
+    char *v = config_in(f, want, depth + 1);
+    free(f);
+    return v;
+}
+
+static char *config_in(const char *file, const char *want, int depth) { // the last setting wins
     Buf b = {0};
     char sec[300] = "", *hit = NULL;
     if (!read_file(file, &b)) return NULL;
@@ -311,7 +335,7 @@ static char *config_in(const char *file, const char *want) {
                 char *r = strrchr(q + 1, '"');
                 if (!r) continue;
                 *r = 0;
-                q[-1 - (q[-1] != ' ')] = 0;
+                *q = 0;
                 s[strcspn(s, " \t")] = 0;
                 snprintf(sec, sizeof sec, "%s.%s", s + 1, q + 1);
             } else {
@@ -323,8 +347,9 @@ static char *config_in(const char *file, const char *want) {
             continue;
         }
         size_t k = strcspn(s, " \t="), n = strlen(sec);
-        if (!k || *s == '#' || *s == ';' || strncmp(want, sec, n) || want[n] != '.' ||
-            strlen(want + n + 1) != k || strncasecmp(want + n + 1, s, k))
+        bool include = k == 4 && !strcmp(sec, "include") && !strncasecmp(s, "path", 4);
+        if (!include && (!k || *s == '#' || *s == ';' || strncmp(want, sec, n) || want[n] != '.' ||
+                         strlen(want + n + 1) != k || strncasecmp(want + n + 1, s, k)))
             continue;
         s += k;
         s += strspn(s, " \t");
@@ -348,6 +373,12 @@ static char *config_in(const char *file, const char *want) {
             }
         buf_add(&v, "", 0);
         while (v.len && strchr(" \t\r", v.p[v.len - 1])) v.p[--v.len] = 0;
+        if (include) {
+            char *t = config_included(file, v.p, want, depth);
+            buf_free(&v);
+            if (!t) continue;
+            v.p = t;
+        }
         free(hit);
         hit = v.p;
     }
@@ -356,16 +387,16 @@ static char *config_in(const char *file, const char *want) {
 }
 
 char *config_get(const char *key) {
-    char *v = config_in(".git/config", key);
+    char *v = config_in(".git/config", key, 0);
     const char *h = getenv("HOME");
     if (!v && h) {
         char *f = xfmt("%s/.gitconfig", h);
-        v = config_in(f, key);
+        v = config_in(f, key, 0);
         free(f);
     }
     if (!v && h) {
         char *f = xfmt("%s/.config/git/config", h);
-        v = config_in(f, key);
+        v = config_in(f, key, 0);
         free(f);
     }
     return v;

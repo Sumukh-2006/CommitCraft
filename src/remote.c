@@ -2,9 +2,12 @@
 #include "craft.h"
 #include <curl/curl.h>
 #include <dirent.h>
+#include <errno.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 typedef size_t (*Sink)(char *, size_t, size_t, void *);
@@ -14,12 +17,26 @@ static size_t to_buf(char *p, size_t a, size_t n, void *v) {
     return a * n;
 }
 
-static bool local_host(const char *u) {
-    return !strncmp(u, "http://127.0.0.1", 16) || !strncmp(u, "http://localhost", 16);
+static char *host_of(const char *u) { // with its port
+    const char *h = strstr(u, "://");
+    h = h ? h + 3 : u;
+    return xfmt("%.*s", (int)strcspn(h, "/"), h);
 }
 
-// CRAFT_TOKEN is sent only over HTTPS (or to this machine), and curl drops it if the server redirects
-// elsewhere.
+// CRAFT_TOKEN is sent only over HTTPS (or to this machine), and only to the host that the user named: the
+// first one we talk to. curl drops it when it follows a redirect elsewhere, and we must not send it there
+// afterwards.
+static bool token_ok(const char *u) {
+    static char *named;
+    char *h = host_of(u);
+    if (!named) named = xstrdup(h);
+    size_t n = strcspn(h, ":");
+    bool here = n == 9 && (!strncmp(h, "127.0.0.1", 9) || !strncmp(h, "localhost", 9));
+    bool ok = !strcasecmp(h, named) && (!strncmp(u, "https:", 6) || here);
+    free(h);
+    return ok;
+}
+
 static void request(char **url, const char *path, const char *type, const Buf *body, bool v2, Sink sink,
                     void *ctx) {
     static bool up;
@@ -44,7 +61,8 @@ static void request(char **url, const char *path, const char *type, const Buf *b
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, sink);
     curl_easy_setopt(c, CURLOPT_WRITEDATA, ctx);
     curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
-    if (token && *token && (!strncmp(*url, "https:", 6) || local_host(*url))) {
+    bool trusted = token_ok(*url);
+    if (token && *token && trusted) {
         curl_easy_setopt(c, CURLOPT_USERNAME, "x-access-token");
         curl_easy_setopt(c, CURLOPT_PASSWORD, token);
     }
@@ -66,6 +84,10 @@ static void request(char **url, const char *path, const char *type, const Buf *b
     curl_easy_setopt(c, CURLOPT_HTTPHEADER, h);
     CURLcode r = curl_easy_perform(c);
     curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+    if ((code == 401 || code == 403) && token && *token && !trusted)
+        die("%s needs you to sign in (HTTP %ld), but CRAFT_TOKEN was not sent there.\nIt goes only over "
+            "HTTPS, and only to the host in the address you gave.",
+            *url, code);
     if (code == 401 || code == 403)
         die("%s needs you to sign in (HTTP %ld).\nPut an access token in CRAFT_TOKEN. If the address is "
             "misspelled, GitHub says this too.",
@@ -346,19 +368,9 @@ static int update(const Refs *r, const char *remote, bool quiet) {
     return moved;
 }
 
-void http_clone(const char *address, const char *into) {
-    char *url = clean_url(address), *dir;
+static void clone_into(const char *address, const char *dir) {
+    char *url = xstrdup(address); // follows redirects; the address that was asked for is the one to keep
     Refs r;
-    const char *base = strrchr(url, '/') + 1;
-    size_t k = strlen(base);
-    if (k > 4 && !strcmp(base + k - 4, ".git")) k -= 4;
-    dir = into ? xstrdup(into) : xfmt("%.*s", (int)k, base);
-    if (!into && !path_safe(dir)) die("cannot name a directory after that address. Give one yourself.");
-    DIR *d = opendir(dir);
-    int n = 0;
-    while (d && readdir(d)) n++;
-    if (d) closedir(d);
-    if (n > 2 || (!d && !access(dir, F_OK))) die("%s already exists", dir);
     list_refs(&url, &r);
     printf("Cloning into %s\n", dir);
     fflush(stdout);
@@ -368,7 +380,7 @@ void http_clone(const char *address, const char *into) {
     char *cfg =
         xfmt("[remote \"origin\"]\n\turl = %s\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch "
              "\"%s\"]\n\tremote = origin\n\tmerge = refs/heads/%s\n",
-             url, b, b);
+             address, b, b);
     if (strchr(b, '"')) die("that branch name is not supported");
     config_add(cfg);
     free(cfg);
@@ -413,7 +425,7 @@ void http_clone(const char *address, const char *into) {
     index_lock();
     checkout_tree(NULL, &tree, &ix, false);
     index_save(&ix);
-    char *m = xfmt("clone: from %s", url);
+    char *m = xfmt("clone: from %s", address);
     if (r.head) {
         char *h = xfmt("refs/heads/%s", b);
         ref_write(h, &head, NULL, m);
@@ -421,8 +433,65 @@ void http_clone(const char *address, const char *into) {
         ref_symbolic("refs/remotes/origin/HEAD", t, NULL);
     } else
         ref_write("HEAD", &head, NULL, m);
+    signal(SIGPIPE, SIG_IGN); // the clone is complete, even if nobody reads this
     printf("Done: %zu files, %d branch%s, %.1f %s received\n", ix.n, branches, branches == 1 ? "" : "es",
            (double)got / (got < 1048576 ? 1024 : 1048576), got < 1048576 ? "KB" : "MB");
+}
+
+static volatile sig_atomic_t stopped;
+static volatile pid_t worker;
+
+static void pass_on(int s) {
+    stopped = s;
+    if (worker > 0) kill(worker, s);
+}
+
+// The work happens in a second process, so that whatever stops it, this one is still here to clean up. A
+// signal handler could not remove a directory safely.
+void http_clone(const char *address, const char *into) {
+    static const int sigs[] = {SIGINT, SIGTERM, SIGHUP};
+    char *url = clean_url(address), *dir;
+    const char *base = strrchr(url, '/') + 1;
+    size_t k = strlen(base);
+    if (k > 4 && !strcmp(base + k - 4, ".git")) k -= 4;
+    dir = into ? xstrdup(into) : xfmt("%.*s", (int)k, base);
+    if (!into && !path_safe(dir)) die("cannot name a directory after that address. Give one yourself.");
+    for (k = strlen(dir); k > 1 && dir[k - 1] == '/';) dir[--k] = 0;
+    DIR *d = opendir(dir);
+    int n = 0;
+    while (d && readdir(d)) n++;
+    if (d) closedir(d);
+    if (n > 2 || (!d && !access(dir, F_OK))) die("%s already exists", dir);
+    for (int i = 0; i < 3; i++)
+        if (signal(sigs[i], pass_on) == SIG_IGN) signal(sigs[i], SIG_IGN);
+    make_parents(dir);
+    bool made = !mkdir(dir, 0777);
+    if (!made && errno != EEXIST) die("cannot create %s: %s", dir, strerror(errno));
+    char *g = xfmt("%s/.git", dir); // only one clone can create this, so what is in here is ours to remove
+    if (mkdir(g, 0777)) die("cannot create %s: %s", g, strerror(errno));
+    fflush(stdout);
+    pid_t pid = fork();
+    if (!pid) {
+        for (int i = 0; i < 3; i++)
+            if (signal(sigs[i], SIG_DFL) == SIG_IGN) signal(sigs[i], SIG_IGN);
+        if (stopped) raise(stopped);
+        clone_into(url, dir);
+        exit(0);
+    }
+    int st = 1, err = errno;
+    worker = pid;
+    if (pid > 0 && stopped) kill(pid, stopped);
+    while (pid > 0 && waitpid(pid, &st, 0) < 0 && errno == EINTR) {
+    }
+    worker = 0;
+    if (pid > 0 && !st) return;
+    remove_tree(dir, made);
+    if (pid < 0) die("cannot start a process: %s", strerror(err));
+    if (WIFSIGNALED(st)) {
+        signal(WTERMSIG(st), SIG_DFL);
+        raise(WTERMSIG(st));
+    }
+    exit(WEXITSTATUS(st) ? WEXITSTATUS(st) : 1);
 }
 
 static char *remote_url(const char *remote) {

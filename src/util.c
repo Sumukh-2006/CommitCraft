@@ -1,5 +1,6 @@
 // util.c: memory, growable buffers, durable file writes and lock files.
 #include "craft.h"
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -25,7 +26,7 @@ static void on_signal(int s) {
     raise(s);
 }
 
-static void doom(const char *path) {
+void doom(const char *path) {
     static bool ready;
     if (!ready) {
         ready = true;
@@ -230,6 +231,26 @@ void remove_file(const char *path) {
     fault();
     if (unlink(path) && errno != ENOENT && errno != ENOTDIR)
         die("cannot remove %s: %s", path, strerror(errno));
+}
+
+void remove_tree(const char *path, bool top) { // as much as it can, and never through a link
+    struct stat st;
+    Strs in = {0};
+    if (top && (lstat(path, &st) || !S_ISDIR(st.st_mode))) {
+        unlink(path);
+        return;
+    }
+    DIR *d = opendir(path);
+    for (struct dirent *e; d && (e = readdir(d));)
+        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..")) strs_add(&in, e->d_name);
+    if (d) closedir(d);
+    for (size_t i = 0; i < in.n; i++) {
+        char *p = xfmt("%s/%s", path, in.v[i]);
+        remove_tree(p, true);
+        free(p);
+    }
+    strs_free(&in);
+    if (top) rmdir(path);
 }
 
 void rename_file(const char *from, const char *to) {
