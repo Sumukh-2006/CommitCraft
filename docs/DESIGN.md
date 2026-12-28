@@ -62,7 +62,9 @@ A repository is untrusted input. A hostile one may contain a file called `.git/h
 
 [`remote.c`](../src/remote.c) speaks Git's smart HTTP protocol through libcurl. To fetch, it lists the server's branches, says which commits it wants and has, and streams the pack to disk. It then indexes the pack and walks from every new branch tip to check that nothing is missing. Only after that do the branches move.
 
-`CRAFT_TOKEN` is sent only over HTTPS or to your own machine. It is dropped if the server redirects to another host.
+`CRAFT_TOKEN` is sent only over HTTPS or to your own machine, and only to the host in the address you gave. If the server redirects to another host, no request there carries it.
+
+A clone runs in a second process. If it fails or is stopped, the first one removes what it made, so the same command can be run again.
 
 ## How it is tested
 

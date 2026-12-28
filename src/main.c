@@ -675,10 +675,7 @@ static void cmd_switch(void) {
     index_save(&ix);
     char *msg = xfmt("checkout: moving from %s to %s", was ? was : born ? hex(&from) : "nothing", name);
     if (detach) {
-        Lock l;
-        lock_take(&l, ".git/HEAD");
-        char *t = xfmt("%s\n", hex(&to));
-        lock_commit(&l, t, 41);
+        ref_detach(&to, msg);
     } else {
         if (new) ref_write(ref, &to, &ZERO, "branch: created");
         ref_symbolic("HEAD", ref, msg);

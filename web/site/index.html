@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CommitCraft: a working Git, written in C</title>
+<meta name="description" content="Use CommitCraft in your browser. Make commits, look inside them, stop the program half way, and settle a merge conflict.">
+<meta name="theme-color" content="#2746f0">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CommitCraft: a working Git, written in C">
+<meta property="og:description" content="Use it in your browser. Make commits, stop the program half way, and settle a merge.">
+<meta property="og:url" content="https://commitcraft-git.vercel.app/">
+<meta property="og:image" content="https://commitcraft-git.vercel.app/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232746f0'/%3E%3Cpath d='M9 16h14' stroke='%23fff' stroke-width='3'/%3E%3Ccircle cx='9' cy='16' r='5' fill='%23fff'/%3E%3Ccircle cx='23' cy='16' r='5' fill='%23ffb847'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="field" aria-hidden="true"></canvas>
+<a class="skip" href="#play">Skip to the terminal</a>
+
+<nav aria-label="Chapters">
+  <span class="drop" aria-hidden="true"></span>
+  <button id="prev" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg></button>
+  <a href="#commit">Commit</a><a href="#inside">Inside</a><a href="#crash">Crash</a><a href="#play">Play</a><a href="#proof">Proof</a>
+  <button id="next" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4l6 6-6 6"/></svg></button>
+  <button id="tour-here" type="button" title="Take the tour from here">Tour</button>
+</nav>
+
+<main>
+<section id="commit" data-chapter>
+  <div class="hero">
+    <h1 class="kinetic"><span class="line">A working Git,</span> <span class="line">written in C.</span></h1>
+    <p class="lead">CommitCraft reads and writes real Git repositories. This page runs the actual program, so start by saving something: a pizza order.</p>
+    <form id="order" class="glass">
+      <label for="message">Describe what you are saving</label>
+      <div class="row">
+        <input id="message" value="Order a margherita" maxlength="60" autocomplete="off" spellcheck="false">
+        <button data-magnet>Commit</button>
+      </div>
+    </form>
+    <p id="receipt" class="receipt" role="status">&nbsp;</p>
+    <button id="tour" type="button" class="outline" data-magnet>Take the tour</button>
+    <p class="keys">Press <kbd>←</kbd> <kbd>→</kbd> to move through the story, one stop at a time.</p>
+  </div>
+</section>
+
+<section id="inside" data-chapter>
+  <div class="story">
+    <div class="steps">
+      <article><h2 class="kinetic">Your file goes in</h2>
+        <p>You saved two files. CommitCraft stores the contents of each one and names it after a fingerprint of those contents. Change one letter and the name changes completely.</p></article>
+      <article><h2 class="kinetic">A folder lists names</h2>
+        <p>The folder is saved as a list: each file, and the fingerprint of what it held. Follow the matching colour to see which file it means.</p></article>
+      <article><h2 class="kinetic">A commit signs it</h2>
+        <p>The commit points at that folder and adds who, when and why. Its own name covers all of it, so nobody can quietly change an old commit.</p></article>
+      <article><h2 class="kinetic">main remembers</h2>
+        <p>A branch is only a small file holding one commit’s name. That is why making a branch is instant.</p></article>
+    </div>
+    <div class="stage" aria-live="off"><div class="slabs"></div></div>
+  </div>
+</section>
+
+<section id="crash" data-chapter>
+  <div class="wrap">
+    <header>
+      <h2 class="kinetic">Now pull the plug</h2>
+      <p>Two lemonades are being added to the order. Pick any moment in that commit and stop the program dead. You see what is really on the disk at that moment.</p>
+    </header>
+    <div class="crash">
+      <div class="cable glass">
+        <label for="moment">Stop at write step <output id="stepno">1</output></label>
+        <input id="moment" type="range" min="1" max="24" value="11">
+        <p class="keys"><kbd>←</kbd> <kbd>→</kbd> on the slider move one write at a time.</p>
+        <p id="stage-name" class="stage-name"></p>
+        <button id="plug" disabled class="danger" data-magnet>Pull the plug</button>
+      </div>
+      <div class="disk panel">
+        <h3>On the disk</h3>
+        <ul id="disk"></ul>
+        <div id="verdict" class="verdict" role="status"></div>
+      </div>
+    </div>
+    <p class="note">This stops the program as a crash would. It does not imitate a drive that loses data when the power fails.</p>
+  </div>
+</section>
+
+<section id="play" data-chapter>
+  <div class="wrap">
+    <header>
+      <h2 class="kinetic">Your turn</h2>
+      <p>Two friends want different toppings. Follow the six steps, or skip them and type your own Git commands.</p>
+    </header>
+    <ol id="guide" class="guide"></ol>
+    <div class="bento">
+      <article class="panel term" data-panel="term">
+        <header><h3>Terminal</h3><div class="tools"><button data-act="undo">Undo</button><button data-act="reset">Start over</button><button data-big>Expand</button></div></header>
+        <p class="keys"><kbd>↑</kbd> <kbd>↓</kbd> bring back earlier commands.</p>
+        <div id="term" class="scroll">
+          <div id="log" role="log" aria-label="Terminal output"></div>
+          <form id="prompt"><label for="cmd">$</label><input id="cmd" aria-label="Type a command" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></form>
+        </div>
+      </article>
+      <article class="panel tree" data-panel="tree">
+        <header><h3>Commit tree</h3><button data-big>Expand</button></header>
+        <p class="keys">Click a commit, then <kbd>↑</kbd> <kbd>↓</kbd> to move and <kbd>Enter</kbd> to open it.</p>
+        <div class="scroll"><svg id="tree" width="100%"></svg></div>
+      </article>
+      <article class="panel files" data-panel="files">
+        <header><h3>Files</h3><button data-big>Expand</button></header>
+        <div id="tabs" class="tabs" role="group" aria-label="Files"></div>
+        <textarea id="editor" aria-label="File contents" spellcheck="false"></textarea>
+      </article>
+      <article class="panel git" data-panel="git">
+        <header><h3>What that changed inside .git</h3><button data-act="zip">Download this repository</button><button data-big>Expand</button></header>
+        <ul id="delta" class="scroll" aria-live="polite"></ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="proof" data-chapter>
+  <div class="wrap">
+    <header>
+      <h2 class="kinetic">Do not take my word for it</h2>
+      <p>Git is the judge. The tests give Git and CommitCraft the same work and compare what each one stored.</p>
+    </header>
+    <div class="bento proof">
+      <article class="panel same">
+        <h3>Same contents, same name</h3>
+        <label for="hashme">Type anything</label>
+        <input id="hashme" value="one margherita" autocomplete="off" spellcheck="false">
+        <p id="hash" class="hash"></p>
+        <p class="small">Real Git agrees. Run this to check:</p>
+        <div class="copy"><code id="hashcmd"></code><button data-copy="hashcmd">Copy</button></div>
+      </article>
+      <article class="panel flip">
+        <h3>Break a commit</h3>
+        <p class="small">These are the bytes of your first commit on disk. Click one to damage it.</p>
+        <div id="bytes" class="bytes"></div>
+        <p id="flipped" class="result" role="status">The repository is healthy.</p>
+      </article>
+      <article class="panel pack">
+        <h3>Pack it up</h3>
+        <div id="crumbs" class="crumbs" aria-hidden="true"></div>
+        <p id="packed" class="result" role="status"></p>
+        <button id="gc" data-magnet>Pack the objects</button>
+      </article>
+      <article class="panel tests">
+        <h3>Tested the hard way</h3>
+        <p><strong>41</strong> tests pass. Some stop six different commands at every single write.</p>
+        <p><strong>1.6 million</strong> damaged inputs in the last fuzzing run, and no crash.</p>
+        <p><strong>21</strong> hostile repositories, all refused.</p>
+      </article>
+      <article class="panel get">
+        <h3>Use it for real</h3>
+        <p class="small">The installed version also clones, pulls and pushes to GitHub.</p>
+        <div class="copy"><code id="install">git clone https://github.com/Sumukh-2006/CommitCraft.git
+cd CommitCraft &amp;&amp; make &amp;&amp; sudo make install</code><button data-copy="install">Copy</button></div>
+        <p class="links"><a class="button" data-magnet href="https://github.com/Sumukh-2006/CommitCraft">Read the code</a><a href="https://github.com/Sumukh-2006/CommitCraft/blob/main/docs/DESIGN.md">How it was designed</a></p>
+      </article>
+    </div>
+    <footer>Built by <a href="https://github.com/Sumukh-2006">Sumukh Shandilya</a>. It grew out of a file systems assignment at PES University.</footer>
+  </div>
+</section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

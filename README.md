@@ -12,13 +12,27 @@
 <img src="https://img.shields.io/badge/Linux%20and%20macOS-444c56?style=flat-square" alt="Linux and macOS">
 <img src="https://img.shields.io/badge/Git%20compatible-3b82f6?style=flat-square&logo=git&logoColor=white" alt="Git compatible">
 
+**[Try it in your browser](https://commitcraft-git.vercel.app/)**
+
 </div>
 
 CommitCraft is a version control system that reads and writes real Git repositories. Clone from GitHub with `craft`, commit, merge and push, and Git can pick up where you left off. It is about 6,700 lines of C and uses only OpenSSL, zlib and libcurl.
 
-## Watch it in about a minute
+## Watch it
 
-https://github.com/user-attachments/assets/ac309fe2-ae5b-47ed-880a-26f3828a7f1d
+https://github.com/user-attachments/assets/9bcd3c16-824b-49ef-aa52-cb83ce671e30
+
+## Try it in your browser
+
+<a href="https://commitcraft-git.vercel.app/"><img src="docs/assets/site.webp" width="100%" alt="The CommitCraft website: a box to make a commit, beside a commit history drawn in dots"></a>
+
+[**commitcraft-git.vercel.app**](https://commitcraft-git.vercel.app/) runs the real C program, compiled to WebAssembly. Nothing to install.
+
+- Type Git commands in a terminal and watch the commit tree grow
+- Pull the plug at any of 24 moments in a commit, and see what is left on the disk
+- Settle a merge conflict, then download the repository and open it with Git
+
+There is a guided tour if you would rather be shown. A web page cannot talk to a Git server, so clone, fetch, pull and push need the installed version.
 
 ## See it work
 
@@ -41,7 +55,7 @@ This is a real session on this repository. Git reads the result without knowing 
   </tr>
 </table>
 
-## Try it
+## Install it
 
 You need a C compiler, OpenSSL, zlib and libcurl.
 
@@ -85,6 +99,7 @@ To push, put a GitHub access token in `CRAFT_TOKEN`. craft reads your name and e
 | [`diff.c`](src/diff.c) [`merge.c`](src/merge.c) | Shortest diffs and three-way merges |
 | [`commit.c`](src/commit.c) [`refs.c`](src/refs.c) | History, common ancestors, and moving branches safely |
 | [`remote.c`](src/remote.c) | Git's protocol over HTTP |
+| [`web/`](web) | The website. `sh web/build.sh` builds it with Emscripten |
 
 ## Checked against Git
 
@@ -96,9 +111,10 @@ Git is the judge: both programs do the same work, then the tests compare what th
 | 8,800 random files merged in both | Same bytes, conflict markers included |
 | Stopped at each of 109 write steps | Repository whole every time |
 | 21 hostile repositories, 14 kinds of broken server | All refused |
+| The browser build against the normal one | Same output and files in 137 checks |
 | 5.4 million damaged inputs from a fuzzer | No crashes, no invalid memory access |
 
-The random tests take a seed, and the counts above are from 40 seeds. Run them with `make test` and `make fuzz`. CI runs them on Linux and macOS.
+The random tests take a seed, and the counts above are from 40 seeds. Run them with `make test` and `make fuzz`. CI runs them on Linux and macOS. `node tests/web.mjs` checks the browser build.
 
 ## Speed
 

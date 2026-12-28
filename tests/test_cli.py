@@ -1,6 +1,6 @@
 """Everyday use, mistakes, awkward states and running two commands at once."""
 
-import os, threading
+import os, resource, shutil, threading
 from lib import *
 
 
@@ -214,6 +214,72 @@ def test_names(d, rng):
         git(d, "log", "--oneline", "--no-decorate", "--abbrev=7", "v1..main").out,
         craft(d, "log", "--oneline", "v1..main").out,
     )
+
+
+def test_detach_log(d, rng):
+    "visiting a commit is written to the reflog as Git writes it"
+    a, b = d + "/a", d + "/b"
+    os.mkdir(a)
+    repo(a)
+    craft(a, "commit", "--allow-empty", "-m", "second", env=at(1))
+    shutil.copytree(a, b)
+    for to in ("HEAD~1", "main"):
+        git(a, "switch", "-q", "--detach", to, env=at(2))
+        craft(b, "switch", "--detach", to, env=at(2))
+    eq(read(a, ".git/logs/HEAD"), read(b, ".git/logs/HEAD"))
+    eq(git(a, "rev-parse", "HEAD@{1}").out, craft(b, "rev-parse", "HEAD@{1}").out)
+
+
+def test_config_header(d, rng):
+    "a section header with no name is skipped without touching other memory"
+    repo(d)
+    write(d, ".git/config", b'["x"]\n\ty = 1\n' + read(d, ".git/config"))
+    craft(d, "status")
+
+
+def test_config_include(d, rng):
+    "settings in included files are found, and the last one wins, as in Git"
+    repo(d)
+    home = ENV["HOME"]
+    who = {f"GIT_{a}_{b}": "" for a in ("AUTHOR", "COMMITTER") for b in ("NAME", "EMAIL")}
+    write(home, "cfg/id", "[user]\n\tname = Included\n\temail = i@example.com\n[include]\n\tpath = more\n")
+    write(home, "cfg/more", "[user]\n\temail = more@example.com\n")
+    inc = "[include]\n\tpath = cfg/id\n"
+    for i, text in enumerate(
+        (
+            inc,
+            "[include]\n\tpath = ~/cfg/id\n",
+            "[include]\n\tPath = nowhere\n\tpath = " + home + "/cfg/id\n",
+            inc + "[user]\n\tname = After\n",
+            "[user]\n\tname = Before\n" + inc,
+        )
+    ):
+        write(home, ".gitconfig", text)
+        craft(d, "commit", "--allow-empty", "-m", str(i), env=who)
+        want = "".join(git(d, "config", k).out for k in ("user.name", "user.email"))
+        eq(want, git(d, "log", "-1", "--format=%an%n%ae").out, text)
+    write(home, ".gitconfig", "[include]\n\tpath = .gitconfig\n")
+    no(d, "commit", "--allow-empty", "-m", "loop", say="include")
+
+
+def test_failed_switch(d, rng):
+    "a switch that cannot write a file leaves no temporary file beside it"
+    repo(d)
+    craft(d, "switch", "-c", "x")
+    write(d, "big", "a line\n" * 30000)
+    craft(d, "add", "-A")
+    craft(d, "commit", "-m", "big")
+    craft(d, "switch", "main")
+    r = subprocess.run(
+        [CRAFT, "switch", "x"],
+        cwd=d,
+        env=ENV,
+        capture_output=True,
+        restore_signals=False,  # Python ignores SIGXFSZ, so the write fails as it would on a full disk
+        preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (50000, 50000)),
+    )
+    yes(r.returncode == 1 and b"write failed" in r.stderr, f"{r.returncode} {r.stderr}")
+    eq("", git(d, "status", "--porcelain").out)
 
 
 def test_two_at_once(d, rng):

@@ -51,7 +51,9 @@ void make_parents(const char *path);
 void remove_file(const char *path); // fine if already gone
 void rename_file(const char *from, const char *to);
 int temp_file(char *path); // mkstemp, removed again on failure
+void doom(const char *path); // remove this file if we stop before temp_done
 void temp_done(const char *path);
+void remove_tree(const char *path, bool top); // and everything in it; top: the directory itself too
 void fault(void); // a point where the crash test may stop the program
 
 typedef struct {
@@ -205,6 +207,7 @@ char *ref_target(const char *name);      // what a symbolic ref points at, or NU
 void ref_write(const char *name, const Oid *new, const Oid *old,
                const char *msg); // old: NULL any, ZERO must not exist
 void ref_symbolic(const char *name, const char *target, const char *msg);
+void ref_detach(const Oid *to, const char *msg); // HEAD names a commit instead of a branch
 void ref_delete(const char *name);
 void ref_each(const char *prefix, void (*fn)(const char *, const Oid *, void *), void *ctx);
 void head_move(const Oid *old, const Oid *new,
