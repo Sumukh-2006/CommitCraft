@@ -32,3 +32,13 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y clang libssl-dev libcurl4-openssl-dev zlib1g-dev pkg-config
       - run: make build/libfuzzer && python3 tests/seeds.py build/seeds
       - run: build/libfuzzer -max_total_time=300 -max_len=20000 -detect_leaks=0 -fork=4 build/seeds
+  web:
+    runs-on: ubuntu-latest
+    container: emscripten/emsdk:7.0.5
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y build-essential libssl-dev libcurl4-openssl-dev zlib1g-dev pkg-config
+      - run: make && sh web/build.sh
+      - name: Compare the browser build with the normal one
+        run: node tests/web.mjs

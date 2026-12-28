@@ -195,6 +195,7 @@ typedef struct {
 } Head;
 
 static bool entry_head(const uint8_t *d, size_t n, size_t off, Head *h) {
+    enum { BITS = 8 * sizeof(size_t) }; // 32 in the browser build
     size_t p = off;
     int s = 4;
     if (p >= n) return false;
@@ -202,7 +203,7 @@ static bool entry_head(const uint8_t *d, size_t n, size_t off, Head *h) {
     h->type = (Type)(c >> 4 & 7);
     h->size = c & 15;
     while (c & 128) {
-        if (p >= n || s > 56) return false;
+        if (p >= n || s > BITS - 8) return false;
         c = d[p++];
         h->size |= (size_t)(c & 127) << s;
         s += 7;
@@ -212,7 +213,7 @@ static bool entry_head(const uint8_t *d, size_t n, size_t off, Head *h) {
         c = d[p++];
         h->back = c & 127;
         while (c & 128) {
-            if (p >= n || h->back >> 55) return false;
+            if (p >= n || h->back >> (BITS - 9)) return false;
             c = d[p++];
             h->back = (h->back + 1) << 7 | (c & 127);
         }
